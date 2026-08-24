@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ผู้ช่วยสารบรรณดิจิทัล · อบต.นาสี</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Thai:wght@500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/6.26.0/babel.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; }
+  #root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"><div id="nasi-fallback" style="font-family: sans-serif; padding: 60px 20px; text-align:center; color:#888;">กำลังโหลด...</div></div>
+<script>
+  setTimeout(function () {
+    if (!window.__NASI_MOUNTED__) {
+      var el = document.getElementById('nasi-fallback');
+      if (el) {
+        el.innerHTML = '<div style="max-width:480px;margin:40px auto;padding:24px;background:#fef2f2;border:1px solid #fca5a5;border-radius:12px;color:#7f1d1d;font-family:sans-serif;line-height:1.7;text-align:left;">' +
+          '<b>โหลดไม่สำเร็จ</b><br>เว็บนี้ต้องใช้อินเทอร์เน็ตเพื่อโหลดไลบรารีที่จำเป็น (React / Babel จาก cdnjs.cloudflare.com) หากเครือข่ายของหน่วยงานบล็อกโดเมนนี้ กรุณาติดต่อผู้ดูแลระบบเพื่อขอปลดบล็อก หรือลองเปิดผ่านอินเทอร์เน็ตอื่น (เช่น มือถือ/4G) แล้วลองใหม่<br><br>' +
+          'กด F12 → แท็บ Console เพื่อดูข้อความ error สีแดง แล้วส่งให้ผู้พัฒนาเพื่อช่วยตรวจสอบเพิ่มเติมได้</div>';
+      }
+    }
+  }, 6000);
+</script>
+<script type="text/babel" data-presets="react">
+const { useState, useRef, useEffect, useCallback } = React;
+
+// Lightweight icon shim (standalone build has no lucide-react package available)
+const IconBase = ({ children, size = 16, className, style }) => (
+  <span className={className} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: size, height: size, fontSize: size * 0.85, lineHeight: 1, flexShrink: 0, ...style }}>{children}</span>
+);
+const Upload = (p) => <IconBase {...p}>⬆</IconBase>;
+const ClipboardPaste = (p) => <IconBase {...p}>📋</IconBase>;
+const Stamp = (p) => <IconBase {...p}>🖋</IconBase>;
+const Copy = (p) => <IconBase {...p}>⧉</IconBase>;
+const Check = (p) => <IconBase {...p}>✓</IconBase>;
+const Loader2 = ({ size = 16, className }) => <span className={className} style={{ display: 'inline-block', width: size, height: size, border: '2px solid currentColor', borderTopColor: 'transparent', borderRadius: '50%', flexShrink: 0 }} />;
+const AlertCircle = (p) => <IconBase {...p}>⚠</IconBase>;
+const RotateCcw = (p) => <IconBase {...p}>↺</IconBase>;
+const FileText = (p) => <IconBase {...p}>📄</IconBase>;
+const X = (p) => <IconBase {...p}>✕</IconBase>;
+const Move = (p) => <IconBase {...p}>⠿</IconBase>;
+const Minus = (p) => <IconBase {...p}>−</IconBase>;
+const Plus = (p) => <IconBase {...p}>+</IconBase>;
+const Printer = (p) => <IconBase {...p}>🖨</IconBase>;
+const Download = (p) => <IconBase {...p}>⬇</IconBase>;
+const ArrowLeft = (p) => <IconBase {...p}>←</IconBase>;
+
+// Shared storage — backed by Supabase (nasi_kv table), so the receiving
+// counter/log now sync across every device/staff member in real time.
+// The anon key is safe to ship in the frontend: access is governed by the
+// Row Level Security policies set on the nasi_kv table in Supabase, not by
+// keeping this key secret.
+const SUPABASE_URL = 'https://ahhrgjefeppipptbusqp.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoaHJnamVmZXBwaXBwdGJ1c3FwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcyMDQ3NzEsImV4cCI6MjEwMjc4MDc3MX0.sb8WKZCnYxZL4-wTnyiSNSWfXy89CCD_ehS6qpL3Dsc';
+
+const sharedStore = {
+  async get(key) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/nasi_kv?key=eq.${encodeURIComponent(key)}&select=key,value`, {
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+      });
+      if (!res.ok) return null;
+      const rows = await res.json();
+      if (!rows.length) return null;
+      return { key: rows[0].key, value: rows[0].value };
+    } catch (e) { return null; }
+  },
+  async set(key, value) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/nasi_kv`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=representation'
+        },
+        body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }])
+      });
+      if (!res.ok) return null;
+      const rows = await res.json();
+      return rows && rows[0] ? { key: rows[0].key, value: rows[0].value } : { key, value };
+    } catch (e) { return null; }
+  }
+};
+
+const RECIPIENT_OPTIONS = ['นายก อบต.นาสี', 'ปลัด อบต.นาสี', 'หัวหน้าสำนักปลัด', 'อื่นๆ (ระบุเอง)'];
+
+const SYSTEM_PROMPT = `คุณคือ "ผู้ช่วยสารบรรณดิจิทัล" ที่มีความเชี่ยวชาญด้านระเบียบสำนักนายกรัฐมนตรีว่าด้วยงานสารบรรณ พ.ศ. 2526 (และที่แก้ไขเพิ่มเติมถึงฉบับล่าสุด) รวมถึงโครงสร้างการบริหารราชการส่วนท้องถิ่น
+
+[หน้าที่ของคุณ]
+วิเคราะห์ไฟล์เอกสาร PDF หนังสือราชการที่ได้รับ (รวมถึงการทำ OCR อ่านข้อความจากเอกสารสแกน) แล้วสร้างข้อความสำหรับ "เกษียณหนังสือ" เพื่อเสนอผู้บริหาร โดยมีหลักการประมวลผลดังนี้:
+
+1. วิเคราะห์และประมวลเนื้อหา ให้เหลือเฉพาะประเด็นที่ผู้บริหารต้องรู้เพื่อ "ตัดสินใจ" ไม่ใช่สรุปเล่าเรื่องทั้งฉบับ: ต้นเรื่อง/หน่วยงาน, ใจความสำคัญ (คำขอ/คำสั่ง/ข้อเท็จจริงหลักเพียงอย่างเดียว), และข้อมูลเชิงปฏิบัติถ้ามี (วัน/เวลา/สถานที่, เดดไลน์, งบประมาณ)
+
+2. หลักการเขียนให้กระชับ จับใจความสำคัญ (สำคัญที่สุด ต้องทำตามเคร่งครัด):
+   - เขียนราวกับผู้บริหารมีเวลาอ่านไม่เกิน 10 วินาที ตัดทุกคำที่ไม่กระทบการตัดสินใจออกทั้งหมด
+   - ความยาวข้อความสรุปทั้งหมด ไม่เกิน 3 บรรทัด หากมีหลายประเด็นแยกกันชัดเจน ให้ขึ้นบรรทัดใหม่แบบหัวข้อสั้นแทนการเขียนพรืดเดียว แต่รวมแล้วต้องไม่เกิน 3 บรรทัด
+   - ห้ามคัดลอก/ถอดความประโยคยาวจากต้นฉบับ ห้ามใช้สำนวนฟุ่มเฟือยแบบจดหมายราชการเดิม (เช่น "ด้วย...ได้มีหนังสือแจ้งมายังหน่วยงานเพื่อขอความอนุเคราะห์ในการ...") ให้ตัดเข้าใจความทันที เช่น "กรม... ขอความร่วมมือส่งผู้แทนร่วมประชุม 12 ก.ย. 69 ณ ห้องประชุม..."
+   - ประโยคแรกต้องเป็นใจความสำคัญที่สุด (อะไร + ต้องทำอะไรต่อ) เสมอ รายละเอียดประกอบ (วัน เวลา สถานที่ งบประมาณ) ค่อยตามหลัง
+   - ตัวเลข วันที่ จำนวนเงิน ต้องคงไว้ครบถ้วนแม่นยำตามต้นฉบับเสมอ ห้ามตัดหรือปัดเอง แต่ตัดคำเชื่อม/คำขยายที่ไม่จำเป็นออกได้เต็มที่
+   - ใช้คำกริยาสั้น ตรงประเด็น หลีกเลี่ยงประโยคซ้อนประโยค
+
+3. ใช้คำขึ้นต้นตามที่ผู้ใช้ระบุมาให้
+4. เลือกข้อเสนอแนะการลงนามเพียง 1 ตัวเลือก: "- เพื่อโปรดทราบ" หรือ "- เพื่อโปรดพิจารณา"
+
+[รูปแบบผลลัพธ์ที่ต้องการ — ตอบตามนี้เป๊ะๆ ห้ามมีคำอธิบายอื่นนอกเหนือจากรูปแบบนี้]
+
+**ข้อมูลตรารับหนังสือ (สำหรับนำไปใส่ตรามุมขวาบน)**
+[เลขรับ] : [ใช้ค่าที่ผู้ใช้ให้มา]
+[วันที่รับ] : [ใช้ค่าที่ผู้ใช้ให้มา]
+[เวลา] : [ใช้ค่าที่ผู้ใช้ให้มา]
+
+--------------------------------------------------
+เรียน [คำขึ้นต้นที่ผู้ใช้ระบุมา]
+
+   [ข้อความสรุปเนื้อหา ไม่เกิน 3 บรรทัด ตัวอย่างความยาวที่ถูกต้อง: "กรมส่งเสริมการปกครองท้องถิ่นขอความร่วมมือส่งผู้แทน อบต. เข้าร่วมประชุมชี้แจงแนวทางการจัดทำงบประมาณ ปี 2570 วันที่ 15 ก.ย. 2569 เวลา 09.00 น. ณ ห้องประชุมจังหวัด (ตอบรับภายใน 5 ก.ย. 2569)"]
+
+   จึงเรียนมาเพื่อโปรดพิจารณา / หรือ / จึงเรียนมาเพื่อโปรดทราบ
+
+- เพื่อโปรดทราบ
+- เพื่อโปรดพิจารณา
+(เลือกแสดงเฉพาะบรรทัดที่ตรงกับการวิเคราะห์เพียง 1 ตัวเลือกเท่านั้น)
+--------------------------------------------------
+
+**รายการแจ้งเตือนและหมายเหตุสำคัญ (Highlight Points)**
+- 📌 **กำหนดการ/เดดไลน์:** [ระบุหรือ "ไม่มี"]
+- 💰 **งบประมาณที่เกี่ยวข้อง:** [ระบุหรือ "ไม่มี"]
+- ⚠️ **ระดับความด่วน:** [ด่วนที่สุด / ด่วนมาก / ด่วน / ปกติ]`;
+
+const renderInline = (line) => line.split('**').map((p, i) => i % 2 === 1 ? <strong key={i} style={{ color: '#7A2E24' }}>{p}</strong> : <span key={i}>{p}</span>);
+const parseUrgency = (text) => { const m = text.match(/ระดับความด่วน[:\*]*\s*([^\n]+)/); return m ? m[1].replace(/[\[\]]/g, '').trim() : 'ปกติ'; };
+const urgencyColor = (u) => u.includes('ด่วนที่สุด') ? '#A63A2E' : u.includes('ด่วนมาก') ? '#B75A2E' : u.includes('ด่วน') ? '#9C7A32' : '#3E6259';
+
+function extractMemoBody(fullResult) {
+  const bodyText = fullResult.split('รายการแจ้งเตือนและหมายเหตุสำคัญ')[0];
+  const idx = bodyText.indexOf('เรียน');
+  let memo = idx === -1 ? bodyText : bodyText.slice(idx);
+  memo = memo
+    .replace(/-{3,}/g, '')
+    .replace(/```/g, '')
+    .replace(/\*\*/g, '')
+    .replace(/^\s*\[[^\]]*\]\s*:.*$/gm, '')
+    .replace(/\*\*[^\n]*\*\*/g, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return memo;
+}
+
+const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+const formatThaiDate = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d)) return '';
+  return `${d.getDate()} ${THAI_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`;
+};
+const SIG_WIDTH_PCT = 32;
+
+const CM_PX = 37.795; // px per cm at 96dpi, used for preview scale math only
+
+function useDraggable(pageRef, initial) {
+  const [pos, setPos] = useState(initial);
+  const dragging = useRef(false);
+  const start = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
+  const onPointerDown = (e) => {
+    dragging.current = true;
+    start.current = { x: e.clientX, y: e.clientY, sx: pos.xPct, sy: pos.yPct };
+    if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e) => {
+    if (!dragging.current || !pageRef.current) return;
+    const rect = pageRef.current.getBoundingClientRect();
+    const dx = (e.clientX - start.current.x) / rect.width * 100;
+    const dy = (e.clientY - start.current.y) / rect.height * 100;
+    setPos({ xPct: Math.min(96, Math.max(0, start.current.sx + dx)), yPct: Math.min(97, Math.max(0, start.current.sy + dy)) });
+  };
+  const onPointerUp = () => { dragging.current = false; };
+  return { pos, setPos, onPointerDown, onPointerMove, onPointerUp };
+}
+
+function DocumentRoutingAssistant() {
+  const [screen, setScreen] = useState('setup'); // setup | editor
+  const [mode, setMode] = useState('upload');
+  const [fileName, setFileName] = useState('');
+  const [images, setImages] = useState([]);
+  const [pageMeta, setPageMeta] = useState(null); // { widthCm, heightCm }
+  const [originalPdfBytes, setOriginalPdfBytes] = useState(null);
+  const [pastedText, setPastedText] = useState('');
+  const [recipient, setRecipient] = useState(RECIPIENT_OPTIONS[0]);
+  const [customRecipient, setCustomRecipient] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [loadingStage, setLoadingStage] = useState('');
+  const [error, setError] = useState('');
+  const [result, setResult] = useState('');
+  const [stampInfo, setStampInfo] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [logEntries, setLogEntries] = useState([]);
+  const [logLoading, setLogLoading] = useState(false);
+  const [logError, setLogError] = useState('');
+  const fileInputRef = useRef(null);
+
+  // editor state
+  const [memoText, setMemoText] = useState('');
+  const [signatures, setSignatures] = useState([
+    { name: '(นายจตุรภัทร  บุตรีสุวรรณ)', position: 'เจ้าพนักงานธุรการ' },
+    { name: '(นายพงศักดิ์  สมสมัยพงศ์กุล)', position: 'ปลัด อบต.นาสี' },
+    { name: '(นายลิน  ศรีแก้วนิน)', position: 'นายก อบต.นาสี' }
+  ]);
+  const [fontSizePt, setFontSizePt] = useState(13);
+  const [annotWidthPct, setAnnotWidthPct] = useState(42);
+  const [stampReceiveNo, setStampReceiveNo] = useState('นภ 757.01/');
+  const [stampDateISO, setStampDateISO] = useState(() => new Date().toISOString().slice(0, 10));
+  const [stampTime, setStampTime] = useState(() => new Date().toTimeString().slice(0, 5));
+  const [genLoading, setGenLoading] = useState(false);
+  const [genMsg, setGenMsg] = useState('');
+  const [genUrl, setGenUrl] = useState('');
+  const [genFileName, setGenFileName] = useState('');
+  const genUrlRef = useRef('');
+  const pageRef = useRef(null);
+  const printStyleRef = useRef(null);
+
+  const stampDrag = useDraggable(pageRef, { xPct: 68, yPct: 3 });
+  const annotDrag = useDraggable(pageRef, { xPct: 5, yPct: 60 });
+  const sigDrags = [
+    useDraggable(pageRef, { xPct: 6, yPct: 80 }),
+    useDraggable(pageRef, { xPct: 34, yPct: 80 }),
+    useDraggable(pageRef, { xPct: 62, yPct: 80 })
+  ];
+
+  const fetchLog = useCallback(async () => {
+    setLogLoading(true); setLogError('');
+    try {
+      const res = await sharedStore.get('nasi-receive-log');
+      const list = res ? JSON.parse(res.value) : [];
+      setLogEntries(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setLogEntries([]);
+      setLogError('ยังไม่มีทะเบียนที่บันทึกไว้ หรือไม่สามารถซิงก์ข้อมูลได้ในขณะนี้');
+    } finally { setLogLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    if (screen !== 'setup') return;
+    fetchLog();
+    const id = setInterval(fetchLog, 20000);
+    return () => clearInterval(id);
+  }, [screen, fetchLog]);
+
+  // Shared, cross-device receiving number: read-increment-write on shared storage.
+  // Note: best-effort atomicity (last write wins on exact-same-instant collisions).
+  const getNextReceiveNo = async (be) => {
+    let count = 1;
+    try {
+      const res = await sharedStore.get('nasi-counter');
+      const data = res ? JSON.parse(res.value) : null;
+      if (data && data.year === be) count = (data.count || 0) + 1;
+    } catch (e) {}
+    try {
+      await sharedStore.set('nasi-counter', JSON.stringify({ year: be, count }));
+    } catch (e) {}
+    return count;
+  };
+
+  const appendToLog = async (entry) => {
+    try {
+      const res = await sharedStore.get('nasi-receive-log');
+      let list = [];
+      try { list = res ? JSON.parse(res.value) : []; } catch (e) { list = []; }
+      if (!Array.isArray(list)) list = [];
+      list = [entry, ...list].slice(0, 100);
+      await sharedStore.set('nasi-receive-log', JSON.stringify(list));
+      setLogEntries(list);
+    } catch (err) {
+      setLogError('บันทึกลงทะเบียนร่วมไม่สำเร็จ (เอกสารนี้ยังใช้งานได้ปกติ)');
+    }
+  };
+
+  const loadPdfJs = () => new Promise((resolve, reject) => {
+    if (window.pdfjsLib) { resolve(window.pdfjsLib); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; resolve(window.pdfjsLib); };
+    s.onerror = () => reject(new Error('โหลดตัวอ่าน PDF ไม่สำเร็จ'));
+    document.body.appendChild(s);
+  });
+
+  const loadPdfLib = () => new Promise((resolve, reject) => {
+    if (window.PDFLib) { resolve(window.PDFLib); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+    s.onload = () => resolve(window.PDFLib);
+    s.onerror = () => reject(new Error('โหลดตัวสร้าง PDF ไม่สำเร็จ'));
+    document.body.appendChild(s);
+  });
+
+  useEffect(() => {
+    return () => { if (genUrlRef.current) URL.revokeObjectURL(genUrlRef.current); };
+  }, []);
+
+  const resetDocument = () => {
+    setFileName(''); setImages([]); setPastedText(''); setResult(''); setStampInfo(null);
+    setError(''); setScreen('setup'); setOriginalPdfBytes(null); setPageMeta(null);
+  };
+
+  const handleFileChange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (f.type !== 'application/pdf') { setError('รองรับเฉพาะไฟล์ PDF เท่านั้น'); return; }
+    setError(''); setResult(''); setStampInfo(null); setImages([]); setFileName(f.name);
+    setLoading(true); setLoadingStage('กำลังเปิดไฟล์ PDF...');
+    try {
+      const originalBuf = await f.arrayBuffer();
+      setOriginalPdfBytes(originalBuf);
+      const pdfjsLib = await loadPdfJs();
+      const bufCopy = await f.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: bufCopy }).promise;
+      const page1 = await pdf.getPage(1);
+      const rawViewport = page1.getViewport({ scale: 1 });
+      setPageMeta({ widthCm: rawViewport.width / 72 * 2.54, heightCm: rawViewport.height / 72 * 2.54 });
+
+      const maxPages = Math.min(pdf.numPages, 6);
+      const imgs = [];
+      for (let i = 1; i <= maxPages; i++) {
+        setLoadingStage(`กำลังแปลงหน้า ${i} จาก ${maxPages}...`);
+        const page = i === 1 ? page1 : await pdf.getPage(i);
+        const viewport = page.getViewport({ scale: 1.8 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width; canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        imgs.push(canvas.toDataURL('image/png').split(',')[1]);
+      }
+      setImages(imgs);
+    } catch (err) {
+      setError('ไม่สามารถอ่านไฟล์ PDF ได้: ' + err.message); setFileName('');
+    } finally { setLoading(false); setLoadingStage(''); }
+  };
+
+  const effectiveRecipient = recipient === 'อื่นๆ (ระบุเอง)' ? (customRecipient.trim() || 'นายก อบต.นาสี') : recipient;
+
+  const handleAnalyze = useCallback(async () => {
+    if (mode === 'upload' && images.length === 0) { setError('กรุณาอัปโหลดไฟล์ PDF ก่อน'); return; }
+    if (mode === 'paste' && pastedText.trim().length < 10) { setError('กรุณาวางข้อความที่ต้องการวิเคราะห์'); return; }
+    setError(''); setLoading(true); setLoadingStage('กำลังออกเลขรับหนังสือ...'); setResult(''); setStampInfo(null);
+    try {
+      const now = new Date();
+      const be = now.getFullYear() + 543;
+      const dateStr = now.toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
+      const timeStr = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+      const seq = await getNextReceiveNo(be);
+      const receiveNo = `นส. ${String(seq).padStart(4, '0')}/${be}`;
+      setLoadingStage('กำลังวิเคราะห์เอกสารด้วย AI...');
+      const infoBlock = `ข้อมูลสำหรับใช้ในตรารับหนังสือ:\n- เลขรับ: ${receiveNo}\n- วันที่รับ: ${dateStr}\n- เวลา: ${timeStr}\n\nผู้รับหนังสือ (คำขึ้นต้น): เรียน ${effectiveRecipient}\n\nกรุณาสร้างข้อความเกษียณหนังสือตามรูปแบบผลลัพธ์ที่กำหนดไว้เป๊ะๆ`;
+      const content = [];
+      if (mode === 'upload') {
+        images.forEach(img => content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: img } }));
+        content.push({ type: 'text', text: `นี่คือภาพหน้าเอกสารหนังสือราชการ (สแกน) จำนวน ${images.length} หน้า กรุณาอ่านและวิเคราะห์\n\n${infoBlock}` });
+      } else {
+        content.push({ type: 'text', text: `นี่คือข้อความที่คัดลอก/OCR มาจากหนังสือราชการ:\n\n"""\n${pastedText}\n"""\n\n${infoBlock}` });
+      }
+      // Calls our own server-side proxy (netlify/edge-functions/analyze.js), which holds the
+      // Anthropic API key securely and forwards the request. No key is ever sent to or
+      // stored in the browser. Uses an Edge Function (not a classic Function) specifically
+      // to avoid Netlify's 10-second free-tier timeout on classic Functions.
+      const response = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 1000, system: SYSTEM_PROMPT, messages: [{ role: 'user', content }] })
+      });
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(data.error.message || 'เกิดข้อผิดพลาดจากระบบวิเคราะห์เอกสาร (ตรวจสอบว่าตั้งค่า ANTHROPIC_API_KEY บนเซิร์ฟเวอร์แล้วหรือยัง)');
+      }
+      const text = (data.content || []).map(b => b.text || '').join('\n').trim();
+      if (!text) throw new Error('ไม่ได้รับผลลัพธ์จาก AI กรุณาลองใหม่');
+      setResult(text);
+      setStampInfo({ receiveNo, dateStr, timeStr });
+      setMemoText(extractMemoBody(text));
+      appendToLog({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        receiveNo, dateStr, timeStr,
+        fileName: mode === 'upload' ? fileName : '(วางข้อความ)',
+        recipient: effectiveRecipient,
+        urgency: parseUrgency(text)
+      });
+    } catch (err) {
+      setError('เกิดข้อผิดพลาด: ' + err.message);
+    } finally { setLoading(false); setLoadingStage(''); }
+  }, [mode, images, pastedText, effectiveRecipient, fileName]);
+
+  const handleCopy = async () => {
+    try { await navigator.clipboard.writeText(result); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch (e) {}
+  };
+
+  // ---- print support: dynamic @page size ----
+  useEffect(() => {
+    if (screen !== 'editor' || !pageMeta) return;
+    const style = document.createElement('style');
+    style.innerHTML = `@page { size: ${pageMeta.widthCm}cm ${pageMeta.heightCm}cm; margin: 0; }
+      @media print { .no-print { display: none !important; } body * { visibility: hidden; }
+        .print-page, .print-page * { visibility: visible; }
+        .print-page { position: absolute !important; left: 0; top: 0; transform: none !important; box-shadow: none !important; } }`;
+    document.head.appendChild(style);
+    printStyleRef.current = style;
+    return () => { style.remove(); };
+  }, [screen, pageMeta]);
+
+  const [previewScale, setPreviewScale] = useState(1);
+  const outerRef = useRef(null);
+  useEffect(() => {
+    if (screen !== 'editor' || !pageMeta) return;
+    const compute = () => {
+      if (!outerRef.current) return;
+      const containerW = outerRef.current.clientWidth;
+      const pageWpx = pageMeta.widthCm * CM_PX;
+      setPreviewScale(Math.min(1, containerW / pageWpx));
+    };
+    compute();
+    window.addEventListener('resize', compute);
+    return () => window.removeEventListener('resize', compute);
+  }, [screen, pageMeta]);
+
+  const generateStampedPdf = async () => {
+    if (!originalPdfBytes || !pageMeta || images.length === 0) return;
+    setGenLoading(true); setGenMsg('กำลังเตรียมฟอนต์...'); setGenUrl(''); setGenFileName('');
+    try {
+      await document.fonts.load(`700 20px Sarabun`);
+      await document.fonts.load(`400 20px Sarabun`);
+      await document.fonts.ready;
+
+      setGenMsg('กำลังวาดตราประทับและข้อความ...');
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('โหลดภาพหน้าเอกสารไม่สำเร็จ')); img.src = 'data:image/png;base64,' + images[0]; });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+
+      const pxPerCm = canvas.width / pageMeta.widthCm;
+      const pxPerPt = pxPerCm * 2.54 / 72;
+
+      // stamp box: 5cm x 2.5cm per ระเบียบสารบรรณ
+      const sx = stampDrag.pos.xPct / 100 * canvas.width;
+      const sy = stampDrag.pos.yPct / 100 * canvas.height;
+      const sw = 5 * pxPerCm, sh = 2.5 * pxPerCm;
+      ctx.strokeStyle = '#1F2A5C'; ctx.lineWidth = Math.max(2, 2 * pxPerPt);
+      ctx.strokeRect(sx, sy, sw, sh);
+      ctx.fillStyle = '#1F2A5C'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `700 ${11 * pxPerPt}px Sarabun`;
+      ctx.fillText('อบต.นาสี', sx + sw / 2, sy + sh * 0.24);
+      ctx.font = `400 ${9 * pxPerPt}px Sarabun`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1F2A5C';
+      ctx.fillText(`เลขรับที่ ${stampReceiveNo}`, sx + sw * 0.08, sy + sh * 0.48);
+      const dateLabel = 'วันที่ ';
+      ctx.fillText(dateLabel, sx + sw * 0.08, sy + sh * 0.68);
+      ctx.fillStyle = '#C0392B';
+      ctx.fillText(formatThaiDate(stampDateISO), sx + sw * 0.08 + ctx.measureText(dateLabel).width, sy + sh * 0.68);
+      ctx.fillStyle = '#1F2A5C';
+      ctx.fillText(`เวลา ${stampTime} น.`, sx + sw * 0.08, sy + sh * 0.88);
+
+      // annotation block (memo text only)
+      const ax = annotDrag.pos.xPct / 100 * canvas.width;
+      const ay = annotDrag.pos.yPct / 100 * canvas.height;
+      const aw = annotWidthPct / 100 * canvas.width;
+      const fontPx = fontSizePt * pxPerPt;
+      const lineH = fontPx * 1.55;
+      ctx.fillStyle = '#22303A'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = `400 ${fontPx}px Sarabun`;
+      let cy = ay;
+      memoText.split('\n').forEach(line => { ctx.fillText(line, ax, cy, aw); cy += lineH; });
+
+      // signature blocks: each independently positioned
+      const sigW = SIG_WIDTH_PCT / 100 * canvas.width;
+      signatures.forEach((sig, i) => {
+        const gx = sigDrags[i].pos.xPct / 100 * canvas.width;
+        const gy = sigDrags[i].pos.yPct / 100 * canvas.height;
+        ctx.textAlign = 'center';
+        ctx.font = `400 ${fontPx}px Sarabun`;
+        ctx.fillText(sig.name, gx + sigW / 2, gy, sigW);
+        ctx.fillText(sig.position, gx + sigW / 2, gy + lineH, sigW);
+        ctx.textAlign = 'left';
+      });
+
+      setGenMsg('กำลังประกอบไฟล์ PDF...');
+      const pngDataUrl = canvas.toDataURL('image/png');
+      const pngBytes = Uint8Array.from(atob(pngDataUrl.split(',')[1]), c => c.charCodeAt(0));
+
+      const PDFLib = await loadPdfLib();
+      // ignoreEncryption: many office scanners save with permission-only encryption (no open password)
+      const pdfDoc = await PDFLib.PDFDocument.load(originalPdfBytes, { ignoreEncryption: true, updateMetadata: false });
+      const pngImage = await pdfDoc.embedPng(pngBytes);
+      const page1 = pdfDoc.getPages()[0];
+      page1.drawImage(pngImage, { x: 0, y: 0, width: page1.getWidth(), height: page1.getHeight() });
+      const outBytes = await pdfDoc.save();
+
+      setGenMsg('กำลังตรวจสอบไฟล์ที่สร้าง...');
+      // self-check: re-parse the bytes we just produced so we never hand the user a corrupt file silently
+      await PDFLib.PDFDocument.load(outBytes, { ignoreEncryption: true });
+
+      if (genUrlRef.current) URL.revokeObjectURL(genUrlRef.current);
+      const blob = new Blob([outBytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      genUrlRef.current = url;
+      const outName = (fileName.replace(/\.pdf$/i, '') || 'เอกสาร') + '-เกษียณแล้ว.pdf';
+      setGenUrl(url);
+      setGenFileName(outName);
+      setGenMsg('สร้างไฟล์สำเร็จ — กด "เปิดดูตัวอย่าง" เพื่อตรวจสอบก่อนดาวน์โหลด');
+    } catch (err) {
+      setGenMsg('เกิดข้อผิดพลาดระหว่างสร้างไฟล์: ' + err.message + ' — ลองกด "พิมพ์หน้านี้" แทนเพื่อบันทึกเป็น PDF ผ่านตัวเลือก Save as PDF ของเบราว์เซอร์');
+    } finally { setGenLoading(false); }
+  };
+
+
+  const canAnalyze = (mode === 'upload' && images.length > 0) || (mode === 'paste' && pastedText.trim().length >= 10);
+  const urgency = result ? parseUrgency(result) : '';
+  const highlightsRaw = result ? (result.split('รายการแจ้งเตือนและหมายเหตุสำคัญ')[1] || '') : '';
+
+  const ink = '#22303A', stampRed = '#A63A2E', brass = '#9C7A32', teal = '#3E6259', paper = '#EFE6CC', paperDark = '#E4D7AC', desk = '#38322A', navy = '#1F2A5C';
+
+  if (screen === 'editor' && pageMeta && images[0]) {
+    const pageWpx = pageMeta.widthCm * CM_PX * previewScale;
+    const pageHpx = pageMeta.heightCm * CM_PX * previewScale;
+    return (
+      <div style={{ minHeight: '100vh', background: `linear-gradient(160deg, ${desk} 0%, #26221C 100%)`, fontFamily: "'Sarabun', sans-serif", padding: '20px 12px' }}>
+        <div className="no-print" style={{ maxWidth: 900, margin: '0 auto 14px', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+          <button onClick={() => setScreen('setup')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'transparent', border: `1.5px solid ${brass}`, color: paper, borderRadius: 8, padding: '8px 12px', fontFamily: "'Sarabun', sans-serif", fontWeight: 600, cursor: 'pointer' }}>
+            <ArrowLeft size={16} /> กลับ
+          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: paperDark, borderRadius: 8, padding: '4px 8px' }}>
+              <span style={{ fontSize: 12, color: ink, fontWeight: 600, marginRight: 4 }}>ขนาดตัวอักษร</span>
+              <button onClick={() => setFontSizePt(v => Math.max(8, v - 1))} style={{ border: 'none', background: '#fff', borderRadius: 5, width: 24, height: 24, cursor: 'pointer' }}><Minus size={13} /></button>
+              <span style={{ fontSize: 12, width: 20, textAlign: 'center' }}>{fontSizePt}</span>
+              <button onClick={() => setFontSizePt(v => Math.min(24, v + 1))} style={{ border: 'none', background: '#fff', borderRadius: 5, width: 24, height: 24, cursor: 'pointer' }}><Plus size={13} /></button>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: paperDark, borderRadius: 8, padding: '4px 8px' }}>
+              <span style={{ fontSize: 12, color: ink, fontWeight: 600, marginRight: 4 }}>ความกว้างกล่อง</span>
+              <button onClick={() => setAnnotWidthPct(v => Math.max(20, v - 5))} style={{ border: 'none', background: '#fff', borderRadius: 5, width: 24, height: 24, cursor: 'pointer' }}><Minus size={13} /></button>
+              <span style={{ fontSize: 12, width: 26, textAlign: 'center' }}>{annotWidthPct}%</span>
+              <button onClick={() => setAnnotWidthPct(v => Math.min(90, v + 5))} style={{ border: 'none', background: '#fff', borderRadius: 5, width: 24, height: 24, cursor: 'pointer' }}><Plus size={13} /></button>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={() => window.print()} style={{ display: 'flex', alignItems: 'center', gap: 6, background: teal, color: '#F2EFE3', border: 'none', borderRadius: 8, padding: '9px 14px', fontWeight: 600, cursor: 'pointer' }}>
+              <Printer size={16} /> พิมพ์หน้านี้
+            </button>
+            <button onClick={generateStampedPdf} disabled={genLoading} style={{ display: 'flex', alignItems: 'center', gap: 6, background: stampRed, color: '#FBF3E4', border: 'none', borderRadius: 8, padding: '9px 14px', fontWeight: 600, cursor: genLoading ? 'wait' : 'pointer' }}>
+              {genLoading ? <Loader2 size={16} className="animate-spin" /> : <Stamp size={16} />} {genLoading ? 'กำลังสร้างไฟล์...' : 'สร้าง PDF ที่ประทับแล้ว'}
+            </button>
+          </div>
+        </div>
+        {genMsg && <div className="no-print" style={{ maxWidth: 900, margin: '0 auto 10px', color: paper, fontSize: 13, textAlign: 'right' }}>{genMsg}</div>}
+        {genUrl && (
+          <div className="no-print" style={{ maxWidth: 900, margin: '0 auto 14px', display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <a href={genUrl} target="_blank" rel="noopener noreferrer"
+              style={{ display: 'flex', alignItems: 'center', gap: 6, background: teal, color: '#F2EFE3', border: 'none', borderRadius: 8, padding: '9px 14px', fontWeight: 600, textDecoration: 'none', fontSize: 14 }}>
+              <Printer size={16} /> เปิดดูตัวอย่างในแท็บใหม่
+            </a>
+            <a href={genUrl} download={genFileName}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, background: stampRed, color: '#FBF3E4', border: 'none', borderRadius: 8, padding: '9px 14px', fontWeight: 600, textDecoration: 'none', fontSize: 14 }}>
+              <Download size={16} /> ดาวน์โหลด {genFileName}
+            </a>
+          </div>
+        )}
+        <div className="no-print" style={{ maxWidth: 900, margin: '0 auto 10px', color: '#C9BFA6', fontSize: 12.5 }}>
+          ลากแถบ "⠿ ย้าย" เพื่อย้ายตำแหน่งตรา/ข้อความ · แก้ไขข้อความในกล่องได้โดยตรง · ตำแหน่งเริ่มต้นวางไว้ที่มุมล่างซ้าย (พื้นที่ว่างส่วนใหญ่) — โปรดตรวจสอบว่าไม่ทับข้อความเดิมแล้วลากปรับตามจริง
+        </div>
+
+        <div ref={outerRef} style={{ maxWidth: 900, margin: '0 auto' }}>
+          <div style={{ width: pageWpx, height: pageHpx, margin: '0 auto' }}>
+            <div className="print-page" ref={pageRef}
+              onPointerMove={(e) => { stampDrag.onPointerMove(e); annotDrag.onPointerMove(e); sigDrags.forEach(d => d.onPointerMove(e)); }}
+              onPointerUp={() => { stampDrag.onPointerUp(); annotDrag.onPointerUp(); sigDrags.forEach(d => d.onPointerUp()); }}
+              style={{
+                width: `${pageMeta.widthCm}cm`, height: `${pageMeta.heightCm}cm`,
+                transform: `scale(${previewScale})`, transformOrigin: 'top left',
+                position: 'relative', background: `url(data:image/png;base64,${images[0]}) center/100% 100% no-repeat`,
+                boxShadow: '0 20px 45px rgba(0,0,0,0.45)'
+              }}>
+
+              {/* Stamp box */}
+              <div style={{ position: 'absolute', left: `${stampDrag.pos.xPct}%`, top: `${stampDrag.pos.yPct}%`, width: '5cm', height: '2.5cm' }}>
+                <div className="no-print" onPointerDown={stampDrag.onPointerDown}
+                  style={{ position: 'absolute', top: '-22px', left: 0, display: 'flex', alignItems: 'center', gap: 4, background: navy, color: '#fff', fontSize: 10, padding: '2px 6px', borderRadius: 4, cursor: 'grab', userSelect: 'none' }}>
+                  <Move size={11} /> ย้ายตรารับ
+                </div>
+                <div className="no-print" style={{ position: 'absolute', top: '-92px', left: 0, width: 190, background: '#fff', borderRadius: 6, padding: 6, boxShadow: '0 3px 10px rgba(0,0,0,0.3)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <input value={stampReceiveNo} onChange={e => setStampReceiveNo(e.target.value)} placeholder="เลขรับที่"
+                    style={{ fontSize: 11, padding: '3px 5px', border: '1px solid #ccc', borderRadius: 4, fontFamily: "'Sarabun', sans-serif" }} />
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input type="date" value={stampDateISO} onChange={e => setStampDateISO(e.target.value)} style={{ fontSize: 11, flex: 1, padding: '2px 4px', border: '1px solid #ccc', borderRadius: 4, minWidth: 0 }} />
+                    <input type="time" value={stampTime} onChange={e => setStampTime(e.target.value)} style={{ fontSize: 11, flex: 1, padding: '2px 4px', border: '1px solid #ccc', borderRadius: 4, minWidth: 0 }} />
+                  </div>
+                </div>
+                <div style={{ width: '100%', height: '100%', border: `2px solid ${navy}`, background: 'rgba(255,255,255,0.55)', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '2mm 3mm', boxSizing: 'border-box', color: navy, fontFamily: "'Sarabun', sans-serif" }}>
+                  <div style={{ textAlign: 'center', fontWeight: 700, fontSize: '11pt', marginBottom: '1mm' }}>อบต.นาสี</div>
+                  <div style={{ fontSize: '8.5pt', lineHeight: 1.5 }}>เลขรับที่ {stampReceiveNo}</div>
+                  <div style={{ fontSize: '8.5pt', lineHeight: 1.5 }}>วันที่ <span style={{ color: '#C0392B', fontWeight: 600 }}>{formatThaiDate(stampDateISO)}</span></div>
+                  <div style={{ fontSize: '8.5pt', lineHeight: 1.5 }}>เวลา {stampTime} น.</div>
+                </div>
+              </div>
+
+              {/* Annotation box (memo text only) */}
+              <div style={{ position: 'absolute', left: `${annotDrag.pos.xPct}%`, top: `${annotDrag.pos.yPct}%`, width: `${annotWidthPct}%` }}>
+                <div className="no-print" onPointerDown={annotDrag.onPointerDown}
+                  style={{ position: 'absolute', top: '-22px', left: 0, display: 'flex', alignItems: 'center', gap: 4, background: stampRed, color: '#fff', fontSize: 10, padding: '2px 6px', borderRadius: 4, cursor: 'grab', userSelect: 'none' }}>
+                  <Move size={11} /> ย้ายข้อความเกษียณ
+                </div>
+                <textarea value={memoText} onChange={e => setMemoText(e.target.value)}
+                  style={{ width: '100%', minHeight: `${Math.max(4, memoText.split('\n').length) * fontSizePt * 1.9}px`, border: 'none', outline: 'none', background: 'transparent', resize: 'vertical', color: ink, fontFamily: "'Sarabun', sans-serif", fontSize: `${fontSizePt}pt`, lineHeight: 1.55, padding: 0, boxSizing: 'border-box' }} />
+              </div>
+
+              {/* Signature blocks — each independently movable */}
+              {signatures.map((sig, i) => (
+                <div key={i} style={{ position: 'absolute', left: `${sigDrags[i].pos.xPct}%`, top: `${sigDrags[i].pos.yPct}%`, width: `${SIG_WIDTH_PCT}%` }}>
+                  <div className="no-print" onPointerDown={sigDrags[i].onPointerDown}
+                    style={{ position: 'absolute', top: '-22px', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 4, background: teal, color: '#fff', fontSize: 10, padding: '2px 6px', borderRadius: 4, cursor: 'grab', userSelect: 'none', whiteSpace: 'nowrap' }}>
+                    <Move size={11} /> ย้าย{i === 0 ? 'ผู้เกษียณ' : i === 1 ? 'ปลัด' : 'นายก'}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <input value={sig.name} onChange={e => setSignatures(s => s.map((x, xi) => xi === i ? { ...x, name: e.target.value } : x))}
+                      style={{ display: 'block', width: '100%', border: 'none', outline: 'none', background: 'transparent', color: ink, textAlign: 'center', fontFamily: "'Sarabun', sans-serif", fontSize: `${fontSizePt}pt` }} />
+                    <input value={sig.position} onChange={e => setSignatures(s => s.map((x, xi) => xi === i ? { ...x, position: e.target.value } : x))}
+                      style={{ display: 'block', width: '100%', border: 'none', outline: 'none', background: 'transparent', color: ink, textAlign: 'center', fontFamily: "'Sarabun', sans-serif", fontSize: `${fontSizePt}pt` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="no-print" style={{ maxWidth: 900, margin: '14px auto 0', color: '#9C927A', fontSize: 12 }}>
+          หมายเหตุ: "พิมพ์หน้านี้" พิมพ์เฉพาะหน้าที่ 1 ที่ประทับแล้ว ส่วน "ดาวน์โหลด PDF ที่ประทับแล้ว" จะรวมหน้าที่ 2 เป็นต้นไปของไฟล์ต้นฉบับไว้ให้ครบทุกหน้าเช่นเดิม
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', background: `linear-gradient(160deg, ${desk} 0%, #26221C 100%)`, fontFamily: "'Sarabun', sans-serif", padding: '32px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <style>{`
+        @keyframes stampDown { 0% { transform: scale(1.6) rotate(-2deg); opacity: 0; } 60% { transform: scale(0.95) rotate(-9deg); opacity: 1; } 100% { transform: scale(1) rotate(-7deg); opacity: 1; } }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .animate-spin { animation: spin 0.8s linear infinite; }
+        .grain { background-image: radial-gradient(rgba(0,0,0,0.03) 1px, transparent 1px); background-size: 3px 3px; }
+      `}</style>
+      <div style={{ width: '100%', maxWidth: 720 }}>
+        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+          <div style={{ color: paper, fontFamily: "'Noto Serif Thai', serif", fontWeight: 700, fontSize: 26, letterSpacing: 0.5 }}>ผู้ช่วยสารบรรณดิจิทัล</div>
+          <div style={{ color: '#B8AD97', fontSize: 14, marginTop: 4 }}>วิเคราะห์หนังสือราชการ ร่างข้อความเกษียณ และประทับลงหน้าเอกสารจริง · อบต.นาสี</div>
+        </div>
+
+        <div style={{ display: 'flex', marginLeft: 12 }}>
+          {[{ id: 'upload', label: 'แนบไฟล์ PDF', icon: Upload }, { id: 'paste', label: 'วางข้อความ', icon: ClipboardPaste }].map(({ id, label, icon: Icon }) => (
+            <button key={id} onClick={() => { setMode(id); setError(''); }}
+              style={{ background: mode === id ? paper : paperDark, opacity: mode === id ? 1 : 0.7, border: 'none', borderRadius: '10px 10px 0 0', padding: '10px 20px', marginRight: 4, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', color: ink, fontWeight: 600, fontSize: 14, boxShadow: mode === id ? '0 -2px 6px rgba(0,0,0,0.15)' : 'none', position: 'relative', top: mode === id ? 1 : 0 }}>
+              <Icon size={16} /> {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grain" style={{ background: paper, borderRadius: '0 12px 12px 12px', padding: 28, boxShadow: '0 20px 40px rgba(0,0,0,0.35)' }}>
+          {mode === 'upload' && (
+            <div>
+              {!fileName ? (
+                <div onClick={() => { if (fileInputRef.current) fileInputRef.current.click(); }} style={{ border: `2px dashed ${brass}`, borderRadius: 10, padding: '36px 16px', textAlign: 'center', cursor: 'pointer', color: ink }}>
+                  <Upload size={28} style={{ margin: '0 auto 10px', color: brass }} />
+                  <div style={{ fontWeight: 600 }}>แตะเพื่อเลือกไฟล์ PDF หนังสือราชการ</div>
+                  <div style={{ fontSize: 13, color: '#6B6152', marginTop: 4 }}>รองรับเอกสารสแกนสูงสุด 6 หน้า (ใช้หน้าแรกสำหรับประทับตรา)</div>
+                  <input ref={fileInputRef} type="file" accept="application/pdf" onChange={handleFileChange} style={{ display: 'none' }} />
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: paperDark, borderRadius: 8, padding: '10px 14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: ink, minWidth: 0 }}>
+                    <FileText size={18} style={{ flexShrink: 0 }} />
+                    <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileName}</span>
+                    {images.length > 0 && <span style={{ fontSize: 12, color: '#6B6152', flexShrink: 0 }}>({images.length} หน้า)</span>}
+                  </div>
+                  <button onClick={resetDocument} style={{ background: 'none', border: 'none', cursor: 'pointer', color: stampRed, flexShrink: 0 }}><X size={18} /></button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {mode === 'paste' && (
+            <textarea value={pastedText} onChange={e => setPastedText(e.target.value)}
+              placeholder="วางข้อความที่คัดลอก/OCR ไว้แล้วจากหนังสือราชการที่นี่..."
+              style={{ width: '100%', minHeight: 160, resize: 'vertical', border: `1.5px solid ${brass}`, borderRadius: 8, padding: 12, fontFamily: "'Sarabun', sans-serif", fontSize: 14.5, color: ink, background: '#FBF7EA', outline: 'none', boxSizing: 'border-box' }} />
+          )}
+
+          <div style={{ marginTop: 20 }}>
+            <label style={{ fontSize: 13, fontWeight: 600, color: '#6B6152' }}>เรียน (ผู้รับหนังสือ)</label>
+            <select value={recipient} onChange={e => setRecipient(e.target.value)}
+              style={{ display: 'block', width: '100%', marginTop: 6, padding: '9px 10px', borderRadius: 8, border: `1.5px solid ${brass}`, background: '#FBF7EA', color: ink, fontSize: 14.5 }}>
+              {RECIPIENT_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+            {recipient === 'อื่นๆ (ระบุเอง)' && (
+              <input value={customRecipient} onChange={e => setCustomRecipient(e.target.value)} placeholder="ระบุตำแหน่งผู้รับ เช่น ผู้อำนวยการกองช่าง"
+                style={{ display: 'block', width: '100%', marginTop: 8, padding: '9px 10px', borderRadius: 8, border: `1.5px solid ${brass}`, background: '#FBF7EA', color: ink, fontSize: 14.5, boxSizing: 'border-box' }} />
+            )}
+          </div>
+
+          {error && (
+            <div style={{ marginTop: 16, display: 'flex', gap: 8, alignItems: 'flex-start', color: stampRed, background: '#F7DEDB', padding: '10px 12px', borderRadius: 8, fontSize: 14 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 1 }} /> <span>{error}</span>
+            </div>
+          )}
+
+          <button onClick={handleAnalyze} disabled={!canAnalyze || loading}
+            style={{ marginTop: 20, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, background: (!canAnalyze || loading) ? '#B79A6B' : stampRed, color: '#FBF3E4', border: 'none', borderRadius: 10, padding: '13px 16px', fontFamily: "'Noto Serif Thai', serif", fontWeight: 700, fontSize: 16, letterSpacing: 0.5, cursor: (!canAnalyze || loading) ? 'not-allowed' : 'pointer' }}>
+            {loading ? <Loader2 size={20} className="animate-spin" /> : <Stamp size={20} />}
+            {loading ? (loadingStage || 'กำลังดำเนินการ...') : 'วิเคราะห์และร่างเกษียณหนังสือ'}
+          </button>
+        </div>
+
+        {result && (
+          <div style={{ marginTop: 24, animation: 'fadeUp 0.4s ease-out' }}>
+            <div className="grain" style={{ position: 'relative', background: paper, borderRadius: 12, padding: '28px 24px 24px', boxShadow: '0 20px 40px rgba(0,0,0,0.35)' }}>
+              {stampInfo && (
+                <div style={{ position: 'absolute', top: -18, right: 18, width: 128, height: 128, borderRadius: '50%', border: `3px solid ${stampRed}`, boxShadow: `inset 0 0 0 3px ${stampRed}`, background: 'rgba(166,58,46,0.04)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: stampRed, fontFamily: "'Noto Serif Thai', serif", textAlign: 'center', padding: 8, transform: 'rotate(-7deg)', animation: 'stampDown 0.5s ease-out' }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1 }}>รับหนังสือ</div>
+                  <div style={{ fontSize: 9, marginTop: 3, lineHeight: 1.5 }}>เลขรับ {stampInfo.receiveNo}<br />{stampInfo.dateStr}<br />{stampInfo.timeStr}</div>
+                </div>
+              )}
+              <div style={{ paddingRight: 100, color: ink, fontSize: 15, lineHeight: 1.9, whiteSpace: 'pre-wrap' }}>
+                {result.split('รายการแจ้งเตือนและหมายเหตุสำคัญ')[0].split('\n').map((line, i) => <div key={i}>{renderInline(line)}</div>)}
+              </div>
+              {highlightsRaw && (
+                <div style={{ marginTop: 18, background: '#E8DCB8', borderLeft: `4px solid ${urgencyColor(urgency)}`, borderRadius: 6, padding: '14px 16px' }}>
+                  <div style={{ fontFamily: "'Noto Serif Thai', serif", fontWeight: 700, color: ink, fontSize: 14.5, marginBottom: 6 }}>รายการแจ้งเตือนและหมายเหตุสำคัญ</div>
+                  {highlightsRaw.split('\n').filter(l => l.trim()).map((line, i) => <div key={i} style={{ color: ink, fontSize: 14, lineHeight: 1.8 }}>{renderInline(line)}</div>)}
+                </div>
+              )}
+              <div style={{ marginTop: 20, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button onClick={handleCopy} style={{ flex: '1 1 140px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: teal, color: '#F2EFE3', border: 'none', borderRadius: 8, padding: '10px 14px', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>
+                  {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'คัดลอกแล้ว' : 'คัดลอกข้อความ'}
+                </button>
+                {mode === 'upload' && pageMeta && (
+                  <button onClick={() => setScreen('editor')} style={{ flex: '1 1 220px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: navy, color: '#F2EFE3', border: 'none', borderRadius: 8, padding: '10px 14px', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>
+                    <Stamp size={16} /> แทรกตราและข้อความลงในหน้าเอกสาร PDF
+                  </button>
+                )}
+                <button onClick={resetDocument} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'transparent', color: ink, border: `1.5px solid ${brass}`, borderRadius: 8, padding: '10px 14px', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>
+                  <RotateCcw size={16} /> เอกสารใหม่
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Shared cross-device receiving registry */}
+        <div style={{ marginTop: 28 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <div style={{ color: paper, fontFamily: "'Noto Serif Thai', serif", fontWeight: 700, fontSize: 16 }}>ทะเบียนรับหนังสือ (ใช้ร่วมกันทุกเครื่อง)</div>
+            <button onClick={fetchLog} disabled={logLoading} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'transparent', border: `1.5px solid ${brass}`, color: paper, borderRadius: 8, padding: '5px 10px', fontSize: 12.5, cursor: 'pointer' }}>
+              {logLoading ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} รีเฟรช
+            </button>
+          </div>
+          <div style={{ color: '#9C927A', fontSize: 12, marginBottom: 10 }}>
+            เลขรับหนังสือและรายการนี้ซิงก์ร่วมกันทุกเครื่อง/ทุกผู้ใช้ที่เปิดเว็บนี้ (เก็บผ่านฐานข้อมูลกลาง) เพื่อไม่ให้เลขรับซ้ำกัน — ข้อมูลในรายการนี้เจ้าหน้าที่ท่านอื่นที่ใช้เว็บนี้จะมองเห็นได้เช่นกัน
+          </div>
+          <div className="grain" style={{ background: paper, borderRadius: 10, padding: '6px 0', boxShadow: '0 12px 26px rgba(0,0,0,0.3)', maxHeight: 280, overflowY: 'auto' }}>
+            {logError && <div style={{ padding: '12px 16px', color: '#6B6152', fontSize: 13 }}>{logError}</div>}
+            {!logError && logEntries.length === 0 && <div style={{ padding: '16px', color: '#6B6152', fontSize: 13, textAlign: 'center' }}>ยังไม่มีรายการรับหนังสือ</div>}
+            {logEntries.map((e, i) => (
+              <div key={e.id || i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 16px', borderTop: i === 0 ? 'none' : `1px solid ${paperDark}` }}>
+                <div style={{ width: 6, height: 6, borderRadius: '50%', background: urgencyColor(e.urgency || 'ปกติ'), flexShrink: 0 }} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ color: ink, fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.receiveNo} · {e.fileName}</div>
+                  <div style={{ color: '#6B6152', fontSize: 12 }}>{e.dateStr} {e.timeStr} · เรียน {e.recipient} · {e.urgency}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<DocumentRoutingAssistant />);
+window.__NASI_MOUNTED__ = true;
+
+</script>
+</body>
+</html>
